@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         YouTube / YouTube Music Premium Logo
 // @namespace    YouTube / YouTube Music Premium Ultimate
-// @version      5.1.1
+// @version      5.1.2
 // @description  เปลี่ยนโลโก้ YouTube / YouTube Music เป็น Premium รองรับ iPhone (m.youtube.com), www.youtube.com และ music.youtube.com, Light/Dark mode, SPA navigation
-// @author       𝗞𝗮𝘄𝗢𝗮𝘁✨ (based on Hasan-Abbas, Chokiproai)
+// @author       𝗞𝗮𝘄𝗢𝗮𝘁✨ (Hasan-Abbas, Chokiproai)
 // @license      MIT
 // @icon         https://raw.githubusercontent.com/KawOat9/icons/main/YT-Premium-Logo.png
 // @match        https://m.youtube.com/*
@@ -24,6 +24,7 @@
     const LOGO_CLASS = 'ytpl-logo';   // กล่องที่ครอบโลโก้ใหม่
     const HOST_CLASS = 'ytpl-host';   // ตัวโลโก้เดิมของ YouTube ที่ถูกแทนที่
     const STYLE_ID   = 'ytpl-style';
+    const THEME_ATTR = 'data-ytpl-theme'; // เก็บธีมที่ตรวจเจอ (dark / light)
 
     // ------------------------------------------------------------
     // SVG ต้นฉบับจากไฟล์แรก (viewBox 846x174)
@@ -83,7 +84,8 @@
     // ------------------------------------------------------------
     // CSS
     // - โลโก้เดิมถูกซ่อนด้วย CSS (ไม่ลบ DOM) เพื่อไม่ให้ YouTube error
-    // - สีตัวอักษรใช้ตัวแปรของ YouTube เอง จึงตามธีมได้ทั้งสองโหมด
+    // - สีตัวอักษรไม่พึ่งตัวแปรของ YouTube (บนมือถือไม่ตามธีมมืดเสมอไป)
+    //   แต่ใช้ธีมที่สคริปต์ตรวจเองผ่าน attribute data-ytpl-theme
     // ------------------------------------------------------------
     const CSS = `
     .${HOST_CLASS} {
@@ -97,24 +99,22 @@
         display: inline-flex;
         align-items: center;
         line-height: 0;
-        color: var(--yt-spec-text-primary, #0f0f0f);
         margin: 0 4px;
-        pointer-events: none; /* ให้ลิงก์ของโลโก้เดิมรับการกดแทน */
+        color: #0f0f0f;             /* ค่าเริ่มต้น (Light) กันกรณียังตรวจธีมไม่ได้ */
+        opacity: 1 !important;      /* กัน opacity ค้างจากโลโก้เดิม */
+        filter: none !important;
+        cursor: pointer;
+        pointer-events: auto;       /* ให้โลโก้ใหม่รับการกดเอง (แก้กดแล้วไม่กลับหน้าแรก) */
+        -webkit-tap-highlight-color: transparent;
     }
+    /* สีตัวอักษร "Premium" ตามธีมที่ตรวจเจอ */
+    html[${THEME_ATTR}="dark"]  .${LOGO_CLASS} { color: #ffffff !important; }
+    html[${THEME_ATTR}="light"] .${LOGO_CLASS} { color: #0f0f0f !important; }
     .${LOGO_CLASS} .ytpl-svg {
         height: 20px;
         width: auto;
         display: block;
-    }
-    /* Fallback ถ้า YouTube ไม่ได้กำหนดตัวแปรสี: ดูจาก Dark mode */
-    html[dark] .${LOGO_CLASS},
-    [dark] .${LOGO_CLASS} {
-        color: var(--yt-spec-text-primary, #ffffff);
-    }
-    @media (prefers-color-scheme: dark) {
-        html:not([light]) .${LOGO_CLASS} {
-            color: var(--yt-spec-text-primary, #ffffff);
-        }
+        opacity: 1 !important;
     }
     /* YouTube Music: โลโก้สูง 24px, สีขาวคงที่ (ธีมมืดเสมอ) */
     .${LOGO_CLASS} .ytpl-music-svg {
@@ -137,6 +137,61 @@
         style.id = STYLE_ID;
         style.textContent = CSS;
         root.appendChild(style);
+    }
+
+    // ------------------------------------------------------------
+    // ตรวจธีมจริงของหน้า (dark / light)
+    // ลำดับ: attribute ของ YouTube -> ตัวแปรสีพื้นหลัง -> สีพื้นหลังจริง -> ค่าระบบ
+    // ------------------------------------------------------------
+
+    // คำนวณความสว่าง 0..1 จากสตริงสี (รองรับ rgb/rgba และ #hex) ถ้าโปร่งใส/อ่านไม่ได้คืน null
+    function luminance(color) {
+        if (!color) return null;
+        color = color.trim();
+        let r, g, b, a = 1;
+        let m;
+        if ((m = color.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i))) {
+            let h = m[1];
+            if (h.length === 3) h = h.split('').map(c => c + c).join('');
+            r = parseInt(h.slice(0, 2), 16);
+            g = parseInt(h.slice(2, 4), 16);
+            b = parseInt(h.slice(4, 6), 16);
+        } else if ((m = color.match(/[\d.]+/g)) && m.length >= 3 && /^rgb/i.test(color)) {
+            r = +m[0]; g = +m[1]; b = +m[2];
+            if (m.length >= 4) a = +m[3];
+        } else {
+            return null;
+        }
+        if (a === 0) return null; // โปร่งใส ใช้ตัดสินไม่ได้
+        return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    }
+
+    function detectTheme() {
+        if (IS_MUSIC) return 'dark'; // YT Music มืดเสมอ
+
+        const html = document.documentElement;
+        const body = document.body;
+
+        // 1) attribute ที่ YouTube ใส่ให้
+        if (html.hasAttribute('dark') || (body && body.hasAttribute('dark'))) return 'dark';
+        if (html.hasAttribute('light')) return 'light';
+
+        // 2) ตัวแปรสีพื้นหลังของ YouTube
+        let lum = luminance(getComputedStyle(html).getPropertyValue('--yt-spec-base-background'));
+
+        // 3) สีพื้นหลังจริงของ body / html
+        if (lum === null && body) lum = luminance(getComputedStyle(body).backgroundColor);
+        if (lum === null) lum = luminance(getComputedStyle(html).backgroundColor);
+        if (lum !== null) return lum < 0.5 ? 'dark' : 'light';
+
+        // 4) ค่าของระบบ
+        return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function applyTheme() {
+        const theme = detectTheme();
+        const html = document.documentElement;
+        if (html.getAttribute(THEME_ATTR) !== theme) html.setAttribute(THEME_ATTR, theme);
     }
 
     // ------------------------------------------------------------
@@ -163,6 +218,18 @@
         const logo = buildLogo(typeof source === 'string' ? source : undefined);
         host.classList.add(HOST_CLASS);
         host.appendChild(logo);
+
+        // ถ้า host เป็นลิงก์อยู่แล้ว (เดสก์ท็อป/Music) ปล่อยให้ลิงก์ทำงานเอง
+        // ถ้าไม่ใช่ (มือถือ: ลิงก์เดิมถูกซ่อนด้วย display:none) ให้กดแล้วกลับหน้าแรกเอง
+        if (host.tagName !== 'A' && !host.closest('a')) {
+            logo.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const a = host.querySelector('a[href]');   // ลิงก์เดิมที่ซ่อนอยู่ (ได้ SPA navigation)
+                if (a) a.click();
+                else location.assign('/');                 // fallback
+            }, true);
+        }
     }
 
     // Fallback สำหรับ m.youtube.com เวอร์ชันที่เปลี่ยนชื่อ element:
@@ -177,6 +244,7 @@
 
     function apply() {
         injectStyle();
+        applyTheme();
 
         // YouTube Music: แทนที่โลโก้ใน ytmusic-logo > a (ซ่อนของเดิม ไม่ลบ DOM)
         if (IS_MUSIC) {
@@ -211,6 +279,15 @@
             childList: true,
             subtree: true,
         });
+        // สลับธีมแล้วให้สีโลโก้เปลี่ยนทันที (YouTube เปลี่ยน attribute/class ที่ <html>)
+        new MutationObserver(schedule).observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['dark', 'light', 'class'],
+        });
+        // ธีมของระบบเปลี่ยน (เช่น iOS สลับกลางวัน/กลางคืนอัตโนมัติ)
+        try {
+            matchMedia('(prefers-color-scheme: dark)').addEventListener('change', schedule);
+        } catch (e) { /* Safari เก่าไม่รองรับ addEventListener บน MediaQueryList */ }
         // เหตุการณ์เปลี่ยนหน้าของ YouTube
         ['yt-navigate-finish', 'yt-page-data-updated', 'state-navigatefinish', 'popstate', 'pageshow']
             .forEach(evt => window.addEventListener(evt, schedule, true));
