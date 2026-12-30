@@ -3,7 +3,7 @@
 // @namespace    https://github.com/KawOat9/Scripts
 // @version      1.0
 // @description  Disable SafeSearch Google Automatically
-// @icon         https://www.google.com/s2/favicons?domain=google.com&sz=64
+// @icon         https://raw.githubusercontent.com/KawOat9/icons/main/Google_SafeSearch.png
 // @match        *://*.google.com/search*
 // @match        *://*.google.co.th/search*
 // @author       𝗞𝗮𝘄𝗢𝗮𝘁✨
