@@ -5,8 +5,8 @@
 // @description  เพิ่มปุ่มเปิด/ติดตั้ง UserScript ด้วย Cipahi เมื่อเปิดไฟล์ .user.js บน raw.githubusercontent.com
 // @icon         https://raw.githubusercontent.com/KawOat9/icons/main/Cipahi.png
 // @match        *://raw.githubusercontent.com/*.user.js*
-// @updateURL    https://raw.githubusercontent.com/KawOat9/Scripts/main/Userscripts/install-in-cipahi.user.js
-// @downloadURL  https://raw.githubusercontent.com/KawOat9/Scripts/main/Userscripts/install-in-cipahi.user.js
+// @updateURL    https://raw.githubusercontent.com/KawOat9/Scripts/main/Userscripts/cipahi-install-button.user.js
+// @downloadURL  https://raw.githubusercontent.com/KawOat9/Scripts/main/Userscripts/cipahi-install-button.user.js
 // @author       𝗞𝗮𝘄𝗢𝗮𝘁✨
 // @run-at       document-idle
 // @grant        none
